@@ -6,7 +6,7 @@
 
 A simple, lightweight dashboard for Windows: real-time PC performance (like Task Manager), a hardware sheet with what you need to know when upgrading parts, storage analysis, disk health and gaming session reports. 100% local, no telemetry.
 
-Current version: **v0.9.10**
+Current version: **v0.9.12**
 
 ## Download
 
@@ -63,7 +63,7 @@ From the [Releases](https://github.com/leclodo/Pulse-Monitor/releases/latest) pa
 - Games recognized within 10 to 30 s (Steam, Epic, GOG, Battle.net, Riot… or full screen with the graphics card under load)
 - Report for each session: duration, CPU / GPU (average / max), GPU temperature, VRAM / RAM, **FPS (average / 1% low)**, what limited, and charts (hover for values, click for the most demanding programs)
 - FPS read from Windows display events, no extra program (one-time permission if needed: "Performance Log Users" group)
-- Find installed games (the list opens in the side panel), add any program manually, pause / resume tracking, or **stop tracking** a program that isn't a game (undo from "Never tracked")
+- Find installed games (automatically when the app starts and as soon as a launcher installs a new game, can be turned off; the list opens in the side panel), add any program manually, pause / resume tracking, or **stop tracking** a program that isn't a game (undo from "Never tracked")
 
 ## Usage
 

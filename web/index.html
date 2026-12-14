@@ -773,7 +773,8 @@ const I18N = {
     gmm_s_tip: "{k} partie(s) ({n}) · pics : RAM {r} %, CPU {c} %, GPU {g} % · le boost libérerait {x}.",
     drv_months: "il y a {n} mois", drv_recent: "récent",
     pt_t: "Temps de jeu", pt_big: "Voir en grand, jeu par jeu", pt_noplay: "pas joué", pt_avg: "moyenne", pt_day: "jour", pt_days_on: "jours joués", pt_dshort: "j",
-    gl_open: "Voir la liste des jeux reconnus", pt_today: "Aujourd'hui", pt_week: "7 derniers jours", pt_7d: "7 jours", pt_total: "Total", pt_none: "Pas encore de partie enregistrée.",
+    gl_open: "Voir la liste des jeux reconnus",
+    gl_auto: "Rechercher automatiquement", gl_auto_tip: "Pulse Monitor cherche les jeux installés 1 minute après son lancement, puis chaque fois que Steam, Epic, GOG, Battle.net, EA, Ubisoft… installent un jeu (vérifié toutes les 5 minutes). La vérification ne regarde que les listes des lanceurs : elle ne ralentit pas le PC.", pt_today: "Aujourd'hui", pt_week: "7 derniers jours", pt_7d: "7 jours", pt_total: "Total", pt_none: "Pas encore de partie enregistrée.",
     wk_t: "Bilan de la semaine", wk_wait: "Pas encore assez de mesures : reviens dans quelques heures (l'historique doit être activé).",
     wk_busy: "Ton PC a été le plus chargé {day} {part} (vers {h}).", wk_busy_game: "Ton PC a été le plus chargé {day} {part} (vers {h}), pendant {g}.",
     wk_night: "dans la nuit", wk_morning: "matin", wk_afternoon: "après-midi", wk_evening: "soir",
@@ -1052,7 +1053,8 @@ const I18N = {
     gmm_s_tip: "{k} game(s) ({n}) · peaks: RAM {r} %, CPU {c} %, GPU {g} % · boost would free {x}.",
     drv_months: "{n} months ago", drv_recent: "recent",
     pt_t: "Play time", pt_big: "Open large, game by game", pt_noplay: "no play", pt_avg: "average", pt_day: "day", pt_days_on: "days played", pt_dshort: "d",
-    gl_open: "See the list of recognized games", pt_today: "Today", pt_week: "Last 7 days", pt_7d: "7 days", pt_total: "Total", pt_none: "No game recorded yet.",
+    gl_open: "See the list of recognized games",
+    gl_auto: "Search automatically", gl_auto_tip: "Pulse Monitor looks for installed games 1 minute after it starts, then each time Steam, Epic, GOG, Battle.net, EA, Ubisoft… install a game (checked every 5 minutes). The check only looks at the launchers' lists: it doesn't slow the PC down.", pt_today: "Today", pt_week: "Last 7 days", pt_7d: "7 days", pt_total: "Total", pt_none: "No game recorded yet.",
     wk_t: "Weekly summary", wk_wait: "Not enough measurements yet: come back in a few hours (history must be on).",
     wk_busy: "Your PC was busiest on {day} {part} (around {h}).", wk_busy_game: "Your PC was busiest on {day} {part} (around {h}), during {g}.",
     wk_night: "night", wk_morning: "morning", wk_afternoon: "afternoon", wk_evening: "evening",
@@ -1165,7 +1167,7 @@ const SICO = {
 const sh2 = (ico, text) => `<h2 class="sh2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SICO[ico]}</svg>${text}</h2>`;
 let bellOff = new Set();
 const BELL_CATS = ["cpu", "ram", "gpu", "disk", "startup", "play", "update"];
-let collapsed = new Set(), order = {}, theme = "dark", manual = {}, hidden = {}, bigMode = false, trayMode = true, bgMode = true, ecoMode = false, dismissed = {}, widgetOn = false, widgetStyle = "compact", widgetAlpha = 86, widgetScale = 100, widgetPatch = {}, autostart = false, histOn = true, hotkey = null, wgLock = 0;
+let collapsed = new Set(), order = {}, theme = "dark", manual = {}, hidden = {}, bigMode = false, trayMode = true, bgMode = true, ecoMode = false, glAuto = true, dismissed = {}, widgetOn = false, widgetStyle = "compact", widgetAlpha = 86, widgetScale = 100, widgetPatch = {}, autostart = false, histOn = true, hotkey = null, wgLock = 0;
 async function loadSettings() {
   try {
     const s = await (await fetch("/api/settings", {cache: "no-store"})).json();
@@ -1180,6 +1182,7 @@ async function loadSettings() {
     trayMode = s.tray !== false;
     bgMode = s.bg !== false;
     ecoMode = !!s.eco;
+    glAuto = s.gl_auto !== false;
     dismissed = s.dismissed && typeof s.dismissed === "object" ? s.dismissed : {};
     bellOff = new Set(Array.isArray(s.bell_off) ? s.bell_off : []);
     histOn = s.history !== false;
@@ -1196,7 +1199,7 @@ function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     // le widget n'est envoyé que si on vient de le changer ici (il peut aussi changer depuis l'icône ou sa croix)
-    const body = {lang, theme, collapsed: [...collapsed], order, manual, hidden, big: bigMode, tray: trayMode, bg: bgMode, eco: ecoMode, dismissed, bell_off: [...bellOff], hist_range: histRange, hist_compact: histCompact, ...widgetPatch,
+    const body = {lang, theme, collapsed: [...collapsed], order, manual, hidden, big: bigMode, tray: trayMode, bg: bgMode, eco: ecoMode, gl_auto: glAuto, dismissed, bell_off: [...bellOff], hist_range: histRange, hist_compact: histCompact, ...widgetPatch,
                   history: histPatch != null ? histPatch : histOn};
     if (histPatch != null) { histOn = histPatch; histPatch = null; }
     widgetPatch = {};
@@ -2558,6 +2561,7 @@ function renderLib() {
   setHTML(el, `<div class="h-pair" id="gl-head" style="display:flex;align-items:center;gap:8px"><h2 class="h-link" style="margin:0;font-size:16px">${esc(glTitle(D))}</h2><span style="flex:1"></span>
       <button class="detbtn" id="gl-open" data-tip="${esc(T("gl_open"))}">${DET_ICO}</button></div>
     ${glScanBtn(D, "gl-scan", true)}
+    <label class="check" style="font-size:12.5px" data-tip="${esc(T("gl_auto_tip"))}"><input type="checkbox" id="gl-auto" ${glAuto ? "checked" : ""}><span>${esc(T("gl_auto"))}</span></label>
     ${D.games.length ? (D.date ? `<small class="muted" style="margin-top:-4px">${esc(T("gl_last"))} ${esc(new Date(D.date * 1000).toLocaleString(loc, {dateStyle: "short", timeStyle: "short"}))}</small>` : "")
       : `<div class="muted" style="font-size:13px">${esc(T("gl_none"))}</div>`}
     <h3 style="margin:6px 0 0;font-size:14px;padding-top:10px;border-top:1px solid var(--line)">${esc(T("gl_manual"))}</h3>
@@ -2567,6 +2571,7 @@ function renderLib() {
     ${(D.never || []).length ? `<h3 style="margin:6px 0 0;font-size:14px;padding-top:10px;border-top:1px solid var(--line)" data-tip="${esc(T("gl_never_tip"))}">${esc(T("gl_never"))}</h3>
       <div class="gl-man">${D.never.map(n => `<span class="gl-chip">${esc(n)}<button data-glallow="${esc(n)}" data-tip="${esc(T("gl_allow"))}">✕</button></span>`).join("")}</div>` : ""}`);
   document.getElementById("gl-scan").onclick = e => { e.stopPropagation(); libOpen(); loadLib("scan"); };
+  document.getElementById("gl-auto").onchange = e => { glAuto = e.target.checked; saveSettings(); };
   document.getElementById("gl-head").onclick = e => { e.stopPropagation(); libOpen(); };
   const sel = document.getElementById("gl-sel");
   document.getElementById("gl-add").onclick = () => { if (sel.value) loadLib("add?name=" + encodeURIComponent(sel.value)); };

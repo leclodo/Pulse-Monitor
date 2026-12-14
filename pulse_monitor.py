@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import psutil
 
 APP_NAME = "Pulse Monitor"
-APP_VERSION = "0.9.10"
+APP_VERSION = "0.9.12"
 IS_WIN = os.name == "nt"
 FROZEN = bool(getattr(sys, "frozen", False))      # version .exe (PyInstaller)
 # données (réglages, historique…) : à côté du .exe ou du script ; fichiers de l'appli (page, icônes) : dans le paquet
@@ -2806,6 +2806,73 @@ def _game_exes(folder, limit=15):
     return out[:limit]
 
 
+def _steam_libs():
+    """Dossiers « steamapps » de toutes les bibliothèques Steam (autres disques compris)."""
+    steam = _steam_dir()
+    if not steam:
+        return []
+    libs = [steam]
+    try:
+        with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="ignore") as f:
+            libs += [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
+    except OSError:
+        pass
+    return [os.path.join(x, "steamapps") for x in dict.fromkeys(os.path.normcase(os.path.normpath(x)) for x in libs)]
+
+
+def _epic_data_dir():
+    """Dossier de données du lanceur Epic : lu dans le registre (il peut avoir été déplacé), sinon l'emplacement par défaut."""
+    if IS_WIN:
+        try:
+            import winreg
+            for root in (r"SOFTWARE\WOW6432Node\Epic Games\EpicGamesLauncher", r"SOFTWARE\Epic Games\EpicGamesLauncher"):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root) as k:
+                        d = os.path.normpath(os.path.expandvars(winreg.QueryValueEx(k, "AppDataPath")[0]))
+                        if os.path.isdir(d):
+                            return d
+                except OSError:
+                    pass
+        except Exception:
+            pass
+    return os.path.join(_env("ProgramData") or r"C:\ProgramData", "Epic", "EpicGamesLauncher", "Data")
+
+
+def _epic_installed_list():
+    # liste des installations tenue par Epic (sert de secours si un manifeste manque)
+    return os.path.join(_env("ProgramData") or r"C:\ProgramData", "Epic", "UnrealEngineLauncher", "LauncherInstalled.dat")
+
+
+GAME_REG_KEYS = (("HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                 ("HKLM", r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                 ("HKCU", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                 ("HKLM", r"SOFTWARE\WOW6432Node\GOG.com\Games"), ("HKLM", r"SOFTWARE\GOG.com\Games"))
+
+
+def game_sources_sig():
+    """Empreinte légère des endroits où les lanceurs notent leurs jeux : dates de modification des dossiers
+    Steam / Epic et des clés du registre. Si elle change, un jeu a été installé ou désinstallé."""
+    sig = []
+    for d in _steam_libs() + [os.path.join(_epic_data_dir(), "Manifests"), _epic_installed_list()]:
+        try:
+            sig.append((d, os.stat(d).st_mtime_ns))
+        except OSError:
+            sig.append((d, 0))
+    if IS_WIN:
+        try:
+            import winreg
+            for hive, root in GAME_REG_KEYS:
+                try:
+                    with winreg.OpenKey(getattr(winreg, "HKEY_LOCAL_MACHINE" if hive == "HKLM" else "HKEY_CURRENT_USER"), root) as k:
+                        info = winreg.QueryInfoKey(k)
+                        sig.append((root, info[0], info[2]))       # nombre de sous-clés + dernière écriture
+                except OSError:
+                    pass
+        except Exception:
+            pass
+    return tuple(sig)
+
+
 def scan_installed_games():
     found = {}
 
@@ -2819,32 +2886,23 @@ def scan_installed_games():
             found[key] = {"name": name.strip()[:80], "dir": os.path.normpath(folder), "src": src}
 
     # Steam : bibliothèques + manifestes
-    steam = _steam_dir()
-    if steam:
-        libs = [steam]
+    for sa in _steam_libs():
         try:
-            with open(os.path.join(steam, "steamapps", "libraryfolders.vdf"), encoding="utf-8", errors="ignore") as f:
-                libs += [p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())]
+            for e in os.scandir(sa):
+                if e.name.startswith("appmanifest_") and e.name.endswith(".acf"):
+                    try:
+                        with open(e.path, encoding="utf-8", errors="ignore") as f:
+                            t = f.read()
+                        n = re.search(r'"name"\s+"([^"]+)"', t)
+                        d = re.search(r'"installdir"\s+"([^"]+)"', t)
+                        if n and d:
+                            add(n.group(1), os.path.join(sa, "common", d.group(1)), "Steam")
+                    except OSError:
+                        pass
         except OSError:
             pass
-        for lib in dict.fromkeys(os.path.normcase(os.path.normpath(x)) for x in libs):
-            sa = os.path.join(lib, "steamapps")
-            try:
-                for e in os.scandir(sa):
-                    if e.name.startswith("appmanifest_") and e.name.endswith(".acf"):
-                        try:
-                            with open(e.path, encoding="utf-8", errors="ignore") as f:
-                                t = f.read()
-                            n = re.search(r'"name"\s+"([^"]+)"', t)
-                            d = re.search(r'"installdir"\s+"([^"]+)"', t)
-                            if n and d:
-                                add(n.group(1), os.path.join(sa, "common", d.group(1)), "Steam")
-                        except OSError:
-                            pass
-            except OSError:
-                pass
     # Epic Games
-    man = os.path.join(_env("ProgramData") or r"C:\ProgramData", "Epic", "EpicGamesLauncher", "Data", "Manifests")
+    man = os.path.join(_epic_data_dir(), "Manifests")
     try:
         for e in os.scandir(man):
             if e.name.endswith(".item"):
@@ -2855,6 +2913,14 @@ def scan_installed_games():
                 except (OSError, ValueError):
                     pass
     except OSError:
+        pass
+    try:                                                    # secours : liste des installations d'Epic (nom = dossier)
+        with open(_epic_installed_list(), encoding="utf-8", errors="ignore") as f:
+            for it in json.load(f).get("InstallationList", []):
+                loc = it.get("InstallLocation") or ""
+                if loc and not str(it.get("AppName", "")).lower().startswith("ue_"):
+                    add(os.path.basename(os.path.normpath(loc)), loc, "Epic")
+    except (OSError, ValueError, AttributeError):
         pass
     if IS_WIN:
         import winreg
@@ -3820,6 +3886,7 @@ def clean_settings(d):
         "tray": d.get("tray") is not False,
         "bg": d.get("bg") is not False,
         "eco": bool(d.get("eco")),
+        "gl_auto": d.get("gl_auto") is not False,     # recherche automatique des jeux installés (activée par défaut)
         "history": d.get("history") is not False,
         "hist_range": d.get("hist_range") if d.get("hist_range") in (1, 6, 12, 24, 168) else 24,
         "hist_compact": d.get("hist_compact") is not False,
@@ -5889,6 +5956,31 @@ def main():
     FPS_ON[0] = load_settings().get("fps", True) is not False
     threading.Thread(target=FPS.probe, daemon=True).start()
     GAMES[0] = GameTracker(sampler)
+
+    def games_auto():
+        # recherche automatique des jeux installés (réglage « gl_auto », activé par défaut) :
+        # au lancement (1 min après, pour ne pas ralentir le démarrage de Windows), puis dès qu'un lanceur
+        # note un nouveau jeu (vérifié toutes les 5 min : quelques dates de modification, rien n'est parcouru)
+        time.sleep(60)
+        sig = None
+        while True:
+            try:
+                if load_settings().get("gl_auto", True) is not False:
+                    cur = game_sources_sig()
+                    if sig is None or cur != sig:
+                        before = {g["name"] for g in GAMELIB.games}
+                        log.info("Installed games search (%s)", "startup" if sig is None else "a launcher's game list changed")
+                        GAMELIB.scan()
+                        while GAMELIB.busy:
+                            time.sleep(1)
+                        new = sorted({g["name"] for g in GAMELIB.games} - before)
+                        if new and sig is not None:
+                            log.info("New games found: %s", ", ".join(new[:10]))
+                        sig = game_sources_sig()
+            except Exception:
+                log.exception("Installed games auto search")
+            time.sleep(300)
+    threading.Thread(target=games_auto, daemon=True).start()
     History(sampler, kmt).start()
     threading.Thread(target=auto_update_loop, daemon=True).start()
     widget = DesktopWidget(sampler, kmt)

@@ -6,7 +6,7 @@
 
 Tableau de bord simple et léger pour Windows : performances du PC en temps réel (façon Gestionnaire des tâches), fiche des composants utile pour changer des pièces, analyse du stockage, santé des disques et rapports de sessions de jeu. 100 % local, aucune télémétrie.
 
-Version actuelle : **v0.9.10**
+Version actuelle : **v0.9.12**
 
 ## Télécharger
 
@@ -63,7 +63,7 @@ Dans les [Releases](https://github.com/leclodo/Pulse-Monitor/releases/latest) :
 - Jeu reconnu en 10 à 30 s (Steam, Epic, GOG, Battle.net, Riot… ou plein écran avec la carte graphique chargée)
 - Rapport de chaque session : durée, CPU / GPU (moyenne / max), température du GPU, VRAM / RAM, **FPS (moyenne / 1 % low)**, ce qui limitait, et graphiques (survol = valeurs, clic = les programmes les plus gourmands)
 - FPS lus dans les événements d'affichage de Windows, sans programme ajouté (autorisation unique si besoin : groupe « Utilisateurs du journal de performances »)
-- Recherche des jeux installés (la liste s'ouvre dans le panneau latéral), ajout manuel de n'importe quel programme, pause / reprise du suivi, ou **arrêt du suivi** d'un programme qui n'est pas un jeu (annulable dans « Jamais suivis »)
+- Recherche des jeux installés (automatique au lancement de l'appli et dès qu'un lanceur installe un nouveau jeu, désactivable ; la liste s'ouvre dans le panneau latéral), ajout manuel de n'importe quel programme, pause / reprise du suivi, ou **arrêt du suivi** d'un programme qui n'est pas un jeu (annulable dans « Jamais suivis »)
 
 ## Utilisation
 
